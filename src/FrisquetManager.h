@@ -33,6 +33,10 @@ public:
 
   bool recupererNetworkID();
 
+  static constexpr uint32_t kRebootMinUptimeMs = 30000UL;
+  void onRebootRequested(std::function<void()> cb) { _onRebootRequested = std::move(cb); }
+  bool handleRebootCommand(const String& payload);
+
 private:
   FrisquetRadio& _radio;
   Config&        _cfg;
@@ -61,6 +65,6 @@ private:
 
   // MQTT
   MqttDevice _device;
-
-  
+  MqttEntity _rebootButton;
+  std::function<void()> _onRebootRequested;
 };

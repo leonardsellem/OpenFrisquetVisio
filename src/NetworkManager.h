@@ -66,7 +66,7 @@ private:
   wifi_event_id_t _evAny = 0;
 
   void attachEvents();
-  void startConnect();
+  void startConnect(bool blocking = false);
   void scheduleReconnect();
   uint32_t computeBackoffMs() const;
 
