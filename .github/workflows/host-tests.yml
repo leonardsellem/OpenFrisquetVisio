@@ -1,0 +1,27 @@
+name: host-tests
+
+on:
+  pull_request:
+    branches:
+      - setup/heltec-native-low-power-20261029
+  push:
+    branches:
+      - fix/heltec-resilience-lwt-watchdog-20261128
+
+permissions:
+  contents: read
+
+jobs:
+  cpp-asan-ubsan:
+    name: cpp-asan-ubsan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host C++ ASan/UBSan unit tests
+        run: |
+          set -euo pipefail
+          for t in tests/test_*.py; do
+            if [ "$(basename "$t")" = "test_sx1276_radio.py" ]; then continue; fi
+            echo "--- $t ---"
+            python3 "$t"
+          done
