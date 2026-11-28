@@ -1,6 +1,7 @@
 #include "FrisquetRadio.h"
 #include "../Buffer.h"
 #include "../Logs.h"
+#include "../WatchdogFeed.h"
 
 volatile bool FrisquetRadio::receivedFlag = false;
 volatile bool FrisquetRadio::interruptReceive = false;
@@ -127,6 +128,7 @@ int16_t FrisquetRadio::sendAsk(
     uint8_t attempts = retry;
     int16_t err;
     do {
+        WatchdogFeed::reset();
         delay(30);
         logRadio(false, (byte*)payload, sizeof(payload));
         err = this->transmit((byte*)&payload, sizeof(payload));
@@ -187,6 +189,7 @@ int16_t FrisquetRadio::sendInit(
     int16_t err;
 
     do {
+        WatchdogFeed::reset();
         logRadio(false, (byte*)payload, sizeof(payload));
         err = this->transmit(payload, sizeof(payload));
         if(err != RADIOLIB_ERR_NONE) {
@@ -235,6 +238,7 @@ int16_t FrisquetRadio::sendAnswer(
     uint8_t retry = 0;
     int16_t err;
     do {
+        WatchdogFeed::reset();
         delay(30);
         logRadio(false, (byte*)payload, writeBuffer.getLength());
         err = this->transmit(payload, writeBuffer.getLength());
@@ -275,6 +279,7 @@ int16_t FrisquetRadio::receiveExpected(
     RadioTrameHeader radioTrameHeader;
 
     do {
+        WatchdogFeed::reset();
         if (keepReceiving) {
             // Ne pas interrompre une réponse déjà en cours de réception.
             // Même fenêtre que receive() à 25 kbit/s : 5 * 255 * 8 / 25000.

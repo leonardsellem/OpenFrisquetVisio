@@ -6,9 +6,7 @@
 #include <cstring>
 #include <esp_system.h>
 #include <esp_timer.h>
-#if defined(ESP32)
-#include <esp_task_wdt.h>
-#endif
+#include "WatchdogFeed.h"
 #include "Frisquet/NetworkID.h" 
 #include "Version.h"
 #include "generated/WebAssets.h"
@@ -372,9 +370,7 @@ void Portal::handleUpdate() {
 
 void Portal::handleUpdateUpload() {
   HTTPUpload& upload = _srv.upload();
-#if defined(ESP32)
-  esp_task_wdt_reset();
-#endif
+  WatchdogFeed::reset();
   if (upload.status == UPLOAD_FILE_START) {
     _firmwareUploadActive = true;
     _lastUpdateError = "";
@@ -1336,6 +1332,7 @@ void Portal::handleMemoryScan() {
     }
 
   for (uint16_t i = 0; i < maxScan; ++i) {
+    WatchdogFeed::reset();
     uint16_t addr = static_cast<uint16_t>(start + (i * step));
     byte resp[32];
     size_t respLen = sizeof(resp);

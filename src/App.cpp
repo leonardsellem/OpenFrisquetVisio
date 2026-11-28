@@ -1,4 +1,5 @@
 #include "App.h"
+#include "WatchdogFeed.h"
 #include <Board.h>
 #if defined(ESP32)
 #include <esp_idf_version.h>
@@ -88,7 +89,10 @@ void App::initWatchdog() {
 #else
   esp_task_wdt_init(kTaskWdtTimeoutSec, true);
 #endif
-  esp_task_wdt_add(nullptr);
+  const esp_err_t addErr = esp_task_wdt_add(nullptr);
+  if (addErr == ESP_OK || addErr == ESP_ERR_INVALID_STATE) {
+    WatchdogFeed::setArmed(true);
+  }
 #endif
 }
 
@@ -98,9 +102,7 @@ void App::requestReboot(uint32_t delayMs) {
 }
 
 void App::serviceResilience() {
-#if defined(ESP32)
-  esp_task_wdt_reset();
-#endif
+  WatchdogFeed::reset();
 
   if (_rebootScheduled && static_cast<int32_t>(millis() - _rebootAtMs) >= 0) {
     info("[SYSTEM] Redémarrage planifié.");

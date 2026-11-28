@@ -6,6 +6,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 fm_cpp = (ROOT / "src/FrisquetManager.cpp").read_text(encoding="utf-8")
 app_cpp = (ROOT / "src/App.cpp").read_text(encoding="utf-8")
+radio_cpp = (ROOT / "src/Frisquet/FrisquetRadio.cpp").read_text(encoding="utf-8")
+portal_cpp = (ROOT / "src/Portal.cpp").read_text(encoding="utf-8")
+wdt_h = (ROOT / "src/WatchdogFeed.h").read_text(encoding="utf-8")
 
 
 def extract(text, signature):
@@ -19,8 +22,24 @@ def extract(text, signature):
 
 
 handle_reboot = extract(fm_cpp, "bool FrisquetManager::handleRebootCommand(")
-assert "esp_task_wdt_reset()" in app_cpp, "hardware task WDT reset manquant dans App.cpp"
+assert "esp_task_wdt_reset()" in wdt_h, "hardware task WDT reset manquant dans WatchdogFeed.h"
 assert "esp_task_wdt_add(" in app_cpp, "hardware task WDT init manquant dans App.cpp"
+assert "WatchdogFeed::setArmed(true)" in app_cpp, "WatchdogFeed non armé dans App.cpp"
+assert "WatchdogFeed::reset()" in extract(app_cpp, "void App::serviceResilience(")
+for fn_sig in (
+    "int16_t FrisquetRadio::sendAsk(",
+    "int16_t FrisquetRadio::sendInit(",
+    "int16_t FrisquetRadio::sendAnswer(",
+    "int16_t FrisquetRadio::receiveExpected(",
+):
+    body = extract(radio_cpp, fn_sig)
+    assert "WatchdogFeed::reset()" in body, f"WatchdogFeed::reset() manquant dans {fn_sig}"
+for fn_sig in (
+    "void Portal::handleUpdateUpload(",
+    "void Portal::handleMemoryScan(",
+):
+    body = extract(portal_cpp, fn_sig)
+    assert "WatchdogFeed::reset()" in body, f"WatchdogFeed::reset() manquant dans {fn_sig}"
 assert "reboot" in fm_cpp and "device_class" in fm_cpp and "restart" in fm_cpp
 
 code = r'''
@@ -30,6 +49,7 @@ code = r'''
 #include <functional>
 #include <string>
 #include "ConnectivityWatchdog.h"
+#include "WatchdogFeed.h"
 
 struct String : std::string {
     using std::string::string;
@@ -143,7 +163,18 @@ int main() {
         assert(reboots == 1 && fm._mqtt.offlinePublishes == 1);
     }
 
-    puts("OK: ConnectivityWatchdog (15 min, anti-boucle, OTA, wraparound) et bouton MQTT reboot vérifiés");
+    // 8) WatchdogFeed : état armé/désarmé sûr avant et après App::initWatchdog().
+    {
+        assert(!WatchdogFeed::isArmed());
+        WatchdogFeed::reset();
+        WatchdogFeed::setArmed(true);
+        assert(WatchdogFeed::isArmed());
+        WatchdogFeed::reset();
+        WatchdogFeed::setArmed(false);
+        assert(!WatchdogFeed::isArmed());
+    }
+
+    puts("OK: ConnectivityWatchdog (15 min, anti-boucle, OTA, wraparound), WatchdogFeed radio et bouton MQTT reboot vérifiés");
 }
 '''
 
