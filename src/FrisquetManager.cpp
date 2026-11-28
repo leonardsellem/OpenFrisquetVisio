@@ -167,6 +167,38 @@ void FrisquetManager::initMqtt()
     _device.baseTopic = _cfg.getMQTTOptions().baseTopic;
     _device.swVersion = OPENFRISQUETVISIO_VERSION;
     _mqtt.registerDevice(_device);
+
+    _rebootButton.id = "reboot";
+    _rebootButton.name = "Redémarrer passerelle";
+    _rebootButton.component = "button";
+    _rebootButton.commandTopic = MqttTopic(
+        MqttManager::compose({_device.baseTopic, _device.deviceId, "reboot", "set"}), 1, false);
+    _rebootButton.set("device_class", "restart");
+    _rebootButton.set("entity_category", "config");
+    _rebootButton.set("payload_press", "PRESS");
+    _mqtt.registerEntity(_device, _rebootButton, true);
+    _mqtt.onCommand(_rebootButton, [this](const String& payload) {
+        handleRebootCommand(payload);
+    });
+}
+
+bool FrisquetManager::handleRebootCommand(const String& payload)
+{
+    String cmd = payload;
+    cmd.trim();
+    if (cmd != "PRESS") {
+        return false;
+    }
+    if (millis() < kRebootMinUptimeMs) {
+        info("[MQTT] Commande de redémarrage ignorée pendant la garde de démarrage.");
+        return false;
+    }
+    info("[MQTT] Commande de redémarrage reçue.");
+    _mqtt.publishAvailability(_device, false);
+    if (_onRebootRequested) {
+        _onRebootRequested();
+    }
+    return true;
 }
 
 void FrisquetManager::onRadioReceive()

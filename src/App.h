@@ -11,6 +11,7 @@
 
 #include "Frisquet/FrisquetRadio.h"
 #include "FrisquetManager.h"
+#include "ConnectivityWatchdog.h"
 
 class App {
 public:
@@ -20,6 +21,8 @@ public:
   void loop();
 
 private:
+  static constexpr uint32_t kTaskWdtTimeoutSec = 60;
+
   // Dépendances et services
   Config _cfg;
   WiFiClient _wifiClient;
@@ -38,9 +41,17 @@ private:
   bool _apFallbackArmed = false;
   uint32_t _apFallbackAtMs = 0;
 
+  // Résilience autonome (watchdog connectivité + redémarrage planifié)
+  ConnectivityWatchdog _connectivityWatchdog;
+  bool _rebootScheduled = false;
+  uint32_t _rebootAtMs = 0;
+
   // Étapes
   void initConfig();
   void initNetwork();
   void initMqtt();
   void initPortal();
+  void initWatchdog();
+  void serviceResilience();
+  void requestReboot(uint32_t delayMs = 500);
 };

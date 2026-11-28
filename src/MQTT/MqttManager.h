@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <WiFi.h>
 #include <WiFiClient.h>
 #include <PubSubClient.h>
 #include <vector>
@@ -27,7 +28,7 @@ public:
     _mqtt.setClient(_client);
     _mqtt.setServer(_opts.host.c_str(), _opts.port);
     _mqtt.setKeepAlive(_opts.keepAliveSec);
-    _mqtt.setSocketTimeout(15);
+    _mqtt.setSocketTimeout(kSocketTimeoutSec);
     _mqtt.setBufferSize(_bufferSize);
 
     _mqtt.setCallback([this](char* topic, uint8_t* payload, unsigned int len) {
@@ -38,7 +39,30 @@ public:
     });
   }
 
-  bool loop() { if (!_mqtt.connected()) reconnect(); return _mqtt.loop(); }
+  bool loop() {
+    if (!_mqtt.connected()) {
+      // Ne pas tenter de connexion MQTT sans Wi-Fi ni hôte configuré, et appliquer
+      // un backoff exponentiel (5 s -> 60 s) pour ne jamais bloquer le portail,
+      // la radio ou le watchdog matériel.
+      if (_opts.host.isEmpty() || !WiFi.isConnected()) return false;
+      const uint32_t now = millis();
+      if (_triedOnce && static_cast<uint32_t>(now - _lastAttemptMs) < _retryDelayMs) {
+        return false;
+      }
+      _triedOnce = true;
+      _lastAttemptMs = now;
+      reconnect();
+      if (_mqtt.connected()) {
+        _triedOnce = false;
+        _retryDelayMs = 0;
+      } else if (_retryDelayMs == 0) {
+        _retryDelayMs = kRetryMinMs;
+      } else {
+        _retryDelayMs = (_retryDelayMs < kRetryMaxMs / 2) ? (_retryDelayMs * 2) : kRetryMaxMs;
+      }
+    }
+    return _mqtt.loop();
+  }
   bool connected() { return _mqtt.connected(); }
 
   // --- Device & Entity registration ---
@@ -142,10 +166,17 @@ public:
   }
 
 private:
+  static constexpr uint16_t kSocketTimeoutSec = 5;
+  static constexpr uint32_t kRetryMinMs = 5000;
+  static constexpr uint32_t kRetryMaxMs = 60000;
+
   Client& _client;
   PubSubClient _mqtt;
   Options _opts;
   const size_t _bufferSize = 4096;
+  uint32_t _lastAttemptMs = 0;
+  uint32_t _retryDelayMs = 0;
+  bool _triedOnce = false;
 
   std::map<String, MqttDevice*> _devices;
   std::vector<String> _removedDiscoveryTopics;
@@ -158,10 +189,21 @@ private:
 
   void reconnect() {
     if (_mqtt.connected()) return;
+    // Fermer explicitement toute socket TCP demi-ouverte avant reconnexion.
+    _client.stop();
+    // Dernière volonté (LWT) : si la passerelle disparaît sans se déconnecter
+    // (coupure, plantage, perte Wi-Fi), le broker publie « offline » à l'expiration
+    // du keepalive et Home Assistant marque toutes les entités indisponibles.
+    const MqttDevice* will = _devices.empty() ? nullptr : _devices.begin()->second;
+    if (will && !will->availabilityTopic.full.length()) will = nullptr;
     if (_mqtt.connect(_opts.clientId.c_str(),
                       _opts.username.length()? _opts.username.c_str(): nullptr,
                       _opts.password.length()? _opts.password.c_str(): nullptr,
-                      nullptr, 0, false, nullptr, _opts.cleanSession)) {
+                      will ? will->availabilityTopic.full.c_str() : nullptr,
+                      will ? will->availabilityTopic.qos : 0,
+                      will ? will->availabilityTopic.retain : false,
+                      will ? will->payloadNotAvailable.c_str() : nullptr,
+                      _opts.cleanSession)) {
 
       // Birth de chaque device + (re)publication des discovery + resubscribe
       for (auto i : _devices) {

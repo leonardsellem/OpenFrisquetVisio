@@ -22,7 +22,7 @@ void NetMgr::begin(const Options& opts) {
   }
 
   attachEvents();
-  startConnect();
+  startConnect(true);
 }
 
 void NetMgr::attachEvents() {
@@ -63,7 +63,7 @@ void NetMgr::attachEvents() {
   });
 }
 
-void NetMgr::startConnect() {
+void NetMgr::startConnect(bool blocking) {
   if (_opts.ssid.isEmpty()) return;
 
   // Petite protection : si déjà connecté, ne rien faire
@@ -74,11 +74,13 @@ void NetMgr::startConnect() {
   info("[WIFI] Connexion au WiFi...");
   WiFi.begin(_opts.ssid.c_str(), _opts.password.c_str());
 
-  uint8_t status = WiFi.waitForConnectResult(10000);
-  if(status == WL_CONNECTED) {
-    info("[WiFi] Connexion établie.");
-  } else {
-    info("[WiFi] Échec de la connexion.");
+  if (blocking) {
+    uint8_t status = WiFi.waitForConnectResult(5000);
+    if (status == WL_CONNECTED) {
+      info("[WiFi] Connexion établie.");
+    } else {
+      info("[WiFi] Connexion asynchrone en cours.");
+    }
   }
 }
 

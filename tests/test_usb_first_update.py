@@ -49,6 +49,7 @@ class App { public:
     Service portalService{portalLoops}; Service* _portal=&portalService;
     Ota _ota; bool _apFallbackArmed=false; uint32_t _apFallbackAtMs=0;
     void initConfig(){} void initNetwork(){} void initMqtt(){} void initPortal(){}
+    void initWatchdog(){} void serviceResilience(){}
     void initOta(){++otaStarted;}
     void begin(); void loop();
 };

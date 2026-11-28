@@ -6,6 +6,7 @@
 #include <cstring>
 #include <esp_system.h>
 #include <esp_timer.h>
+#include "WatchdogFeed.h"
 #include "Frisquet/NetworkID.h" 
 #include "Version.h"
 #include "generated/WebAssets.h"
@@ -354,6 +355,7 @@ void Portal::handleClearLogs() {
 }
 
 void Portal::handleUpdate() {
+  _firmwareUploadActive = false;
   if (_lastUpdateError.length() > 0 || Update.hasError()) {
     String err = _lastUpdateError.length() > 0 ? _lastUpdateError : "Erreur pendant la mise à jour";
     error("[PORTAIL] OTA HTTP: %s", err.c_str());
@@ -368,11 +370,14 @@ void Portal::handleUpdate() {
 
 void Portal::handleUpdateUpload() {
   HTTPUpload& upload = _srv.upload();
+  WatchdogFeed::reset();
   if (upload.status == UPLOAD_FILE_START) {
+    _firmwareUploadActive = true;
     _lastUpdateError = "";
     info("[PORTAIL] OTA HTTP: début upload (%s, %u bytes)", upload.filename.c_str(), upload.totalSize);
     if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
       _lastUpdateError = "Update.begin a échoué";
+      _firmwareUploadActive = false;
       Update.printError(Serial);
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
@@ -381,6 +386,7 @@ void Portal::handleUpdateUpload() {
       Update.printError(Serial);
     }
   } else if (upload.status == UPLOAD_FILE_END) {
+    _firmwareUploadActive = false;
     if (!Update.end(true)) {
       _lastUpdateError = "Update.end a échoué";
       Update.printError(Serial);
@@ -388,6 +394,7 @@ void Portal::handleUpdateUpload() {
       info("[PORTAIL] OTA HTTP: upload terminé (%u bytes)", upload.totalSize);
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    _firmwareUploadActive = false;
     _lastUpdateError = "Upload interrompu";
     Update.abort();
   }
@@ -1325,6 +1332,7 @@ void Portal::handleMemoryScan() {
     }
 
   for (uint16_t i = 0; i < maxScan; ++i) {
+    WatchdogFeed::reset();
     uint16_t addr = static_cast<uint16_t>(start + (i * step));
     byte resp[32];
     size_t respLen = sizeof(resp);

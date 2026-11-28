@@ -14,10 +14,12 @@ public:
   // startApFallbackIfNoWifi = monte un AP "ESP32-Setup" si pas de Wi-Fi actif
   void begin(bool startApFallbackIfNoWifi = false);
   void loop();
+  bool isFirmwareUploadActive() const { return _firmwareUploadActive; }
 
 private:
   WebServer _srv;
   FrisquetManager& _frisquetManager;
+  bool _firmwareUploadActive = false;
 
   // AP fallback
   bool _apRunning = false;
