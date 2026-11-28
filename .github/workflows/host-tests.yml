@@ -18,6 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run host C++ ASan/UBSan unit tests
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           for t in tests/test_*.py; do
